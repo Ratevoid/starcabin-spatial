@@ -75,6 +75,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -496,6 +497,7 @@ class StarCabinScene(
 
     private suspend fun loadOpening() {
         val model=loadGlb("models/wake_kit.glb","WakeAssembly",wakeRoot)
+        originalWake=model
         val names=listOf("Socket","Plunger","Brow","Header","Inlay","Fuse0","Fuse1","Fuse2","Fuse3",
             "RailL","RailR","RamL","RamR","LeafL0","LeafL1","LeafL2","LeafR0","LeafR1","LeafR2")
         for(key in names)model?.subpart(key)?.let{parts[key]=it}
@@ -574,8 +576,8 @@ class StarCabinScene(
             }
             val age=wake.age
             val t=wake.time
-            if((ignitionRequested||previewOnEmulator) && wake.available)wake.tap()
-            wake.advance(dt,finger(0),finger(1),voyage3d.ready||rescueReady||saturnEntity!=null)
+            if(ignitionRequested && wake.available && voyage3d.home.loaded)wake.tap()
+            wake.advance(dt,finger(0),finger(1),voyage3d.home.loaded)
             if(wake.waiting && age<6.3f && wake.age>=6.3f)CabinSoundEngine.play(CabinSfx.AWAKE_REQUEST)
             if(t<0f && !wake.waiting){
                 CabinSoundEngine.stopWakeRequest()
@@ -623,30 +625,68 @@ class StarCabinScene(
     }
 
     private val story=Expedition().apply{emit={CabinSoundEngine.narrate(it)}}
-    private val voyage3d=ExpeditionView(story)
+    private val voyage3d=ExpeditionView(story,context)
+    private val ascent=com.starcabin.spatial.model.EarthAscent().apply {
+        period=when(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)){
+            in 7..16->0
+            5,6,17,18->1
+            else->2
+        }
+    }
+    private var originalWake:Entity?=null
+    private var orbitCall=false
+    private var inLaunch=false
+    private fun startClimb(){if(wake.finished&&!ascent.orbit){ascent.power=1f;inLaunch=true}}
+    private val roomLabels=listOf("客厅","书房","卧室","空房")
+    private val skyLabels=listOf("晴空白天","落日黄昏","城市夜景")
+    private fun climbTick(dt:Float,eye:Vector3,yaw:Float){
+        val cue=ascent.step(dt)
+        if(cue!=null&&!story.talking)story.speak(cue)
+        if(ascent.orbit&&!story.talking){orbitCall=true;inLaunch=false;return}
+        val labels=if(story.talking||inLaunch)emptyList() else listOf("点火升空","切换房间","切换时段")
+        val status=if(inLaunch)"爬升高度 "+(ascent.height*100).toInt()/100f+" km / 85 km"
+            else roomLabels[voyage3d.home.room]+" · "+skyLabels[ascent.period]+"　推动左侧油门升空"
+        voyage3d.placePanel(eye,yaw,true)
+        expeditionUi.value=story.epoch to Expedition.View("地球　·　上海",story.line().ifBlank{status},labels,if(story.talking)status else "")
+    }
     internal val expeditionUi=kotlinx.coroutines.flow.MutableStateFlow(0 to Expedition.View())
     private val actions=java.util.concurrent.ConcurrentLinkedQueue<Pair<Int,String>>()
     internal fun expeditionAction(stamp:Int,key:String){actions.add(stamp to key)}
     private var quickPort=false
     private var startJourney=false
     private var resumePod=false
+    private var resumeMuseum=false
     private fun showJourney(eye:Vector3,yaw:Float){
         startJourney=false
         resumePod=rescuePod.enabled;rescuePod.enabled=false
         recenterFollowEntity?.enabled=false
         stageRoot.enabled=false
+        deskRoot.enabled=false
+        resumeMuseum=homeMuseumRoot.enabled;homeMuseumRoot.enabled=false
         voyage3d.open(eye,yaw);story.open()
     }
+    private var horizonTime=0f
     private fun journeyTick(dt:Float):Boolean{
         val eye=latestHmdPos?:return voyage3d.active
         val f=latestHmdRot?.rotateVector(Vector3(0f,0f,-1f))?:return voyage3d.active
         val yaw=atan2(-f.x,-f.z)
         val port=story.port.takeIf { voyage3d.active }
         val state=StarCabinStore.state.value
-        val space=port!=null || (wake.time>2.5f && (!rescueDone||state.mode==CabinMode.SPACE_CRUISE))
+        val space=port!=null || (voyage3d.home.loaded && (!rescueDone||state.mode==CabinMode.SPACE_CRUISE))
         val glass=if(port!=null)port!=Expedition.Port.BAR&&port!=Expedition.Port.SHOP
-            else !rescueDone && first.leg !in Leg.OUT..Leg.HOME
+            else if(rescueDone)bridge else first.leg !in Leg.OUT..Leg.HOME
         voyage3d.environment(eye,stageYawDeg*.017453293f,space,glass)
+        originalWake?.enabled=!voyage3d.home.loaded
+        if(glass)voyage3d.home.draw(wake.time,port==Expedition.Port.HOME&&story.folded)
+        if(port==Expedition.Port.ANCHOR){
+            horizonTime+=dt
+            val pull=(story.calibration/1.85f).coerceIn(0f,1f)
+            voyage3d.earth?.pull=pull*pull*(3-2*pull)
+            voyage3d.earth?.update(true,horizonTime,simTime,-1)
+        }else horizonTime=0f
+        if(port==Expedition.Port.DARK){
+            voyage3d.earth?.apply{driftX=story.x;driftY=story.y;update(true,story.z,story.clock,-2)}
+        }else if(port!=Expedition.Port.ANCHOR)voyage3d.earth?.update(space&&port==null&&!rescueDone&&first.leg==Leg.CALL&&!ascent.orbit,ascent.height,simTime,ascent.period)
         CabinSoundEngine.score(when(port){
             Expedition.Port.BAR,Expedition.Port.SHOP->"bgm_alien_bar"
             Expedition.Port.RACE->"bgm_space_race"
@@ -662,6 +702,9 @@ class StarCabinScene(
             if(stamp!=story.epoch||story.talking)continue
             if(!voyage3d.active&&concealed&&!rescueDone&&lastLeg==null){
                 when(key){
+                    "切换房间"->voyage3d.home.room=(voyage3d.home.room+1)%4
+                    "切换时段"->ascent.period=(ascent.period+1)%3
+                    "点火升空"->startClimb()
                     "启动星舱"->{ignitionRequested=true;quickPort=false;wake.tap()}
                     "前往星港"->{quickPort=true;ignitionRequested=true;wake.tap()}
                     "继续首航"->quickPort=false
@@ -680,17 +723,21 @@ class StarCabinScene(
         if(!voyage3d.active&&quickPort&&voyage3d.ready&&wake.finished&&!story.talking){
             quickPort=false;showJourney(eye,yaw)
         }
+        if(!voyage3d.active&&wake.finished&&!quickPort&&!rescueDone&&!orbitCall){
+            climbTick(dt,eye,yaw)
+            return false
+        }
         if(!voyage3d.active&&concealed&&!rescueDone&&lastLeg==null&&(!wake.finished||!rescueReady)){
             val status=when{
                 voyage3d.failed->"星港资源未能完整载入 · 可继续首航"
                 quickPort->"正在准备星港航线"
-                wake.waiting&&!ignitionRequested->"触碰亮键，或选择下方航线"
+                wake.waiting&&!ignitionRequested->roomLabels[voyage3d.home.room]+" · "+skyLabels[ascent.period]+"　触碰亮键启动"
                 !wake.finished->"正在展开驾驶舱"
                 else->"正在接收欧罗巴救援坐标"
             }
             val keys=when{
                 quickPort->listOf("继续首航")
-                !ignitionRequested&&wake.waiting->listOf("启动星舱","前往星港")
+                !ignitionRequested&&wake.waiting->listOf("启动星舱","前往星港","切换房间","切换时段")
                 else->listOf("前往星港")
             }
             voyage3d.placePanel(eye,yaw)
@@ -701,8 +748,9 @@ class StarCabinScene(
             voyage3d.panel.enabled=false
             return false
         }
+        fallbackDeskSlab?.enabled=false
         if(story.leave){
-            voyage3d.close();stageRoot.enabled=true;rescuePod.enabled=resumePod
+            voyage3d.close();stageRoot.enabled=true;deskRoot.enabled=true;homeMuseumRoot.enabled=resumeMuseum;rescuePod.enabled=resumePod
             actions.clear();return false
         }
         story.fly(dt);voyage3d.frame(dt)
@@ -811,16 +859,17 @@ class StarCabinScene(
         if(atDoor)updateGate(true,age,dt)
         val open=gateGesture.fixed!=null&&!gateGesture.active&&meridian.action.unfolded&&!meridian.action.busy&&(!previewOnEmulator||!meridian.playing)
         val waiting=story.talking&&(r.leg==Leg.WATCH||r.leg==Leg.DOOR||r.leg==Leg.RELEASE&&r.seconds>2.2f)
-        if(!waiting)r.tick(dt,open)
+        // A transient scan has no confirmed door pose. Hold the current prompt until it finishes.
+        if(!waiting&&!(r.leg==Leg.DOOR&&gateGesture.waitingForScan))r.tick(dt,open)
         val palms=palms(age)
         if(r.leg==Leg.DOOR&&open&&palms!=null&&r.seconds>.6f)rescueTap()
-        if(previewOnEmulator && r.seconds>when(r.leg){Leg.CALL->3f;Leg.DOOR->2.2f;Leg.ONLINE->6f;else->2.5f})rescueTap()
+
         val leg=r.leg
         if(lastLeg!=leg){
             Log.i(TAG,"CHAPTER_$leg")
             lastLeg=leg
             if(story.talking)story.clearSpeech()
-            story.legSpeech(leg)
+            if(leg==Leg.CALL)story.speak("CALL") else story.legSpeech(leg)
             if(leg==Leg.JUMP){iceEye=Vector3(eye.x,eye.y,eye.z);iceHeading=yaw}
             if(leg==Leg.OUT)releaseFlightHands()
             if(leg==Leg.RELEASE||leg==Leg.ONLINE) {
@@ -839,12 +888,10 @@ class StarCabinScene(
         }
         val progress=when(leg){Leg.CALL->0f;Leg.APPROACH->WakeSequence.ramp(r.seconds,0f,6f);else->1f}
         val warp=if(leg==Leg.JUMP)WakeSequence.ramp(r.seconds,0f,5f) else if(leg>Leg.JUMP)1f else 0f
-        if(leg==Leg.CALL && story.current in listOf("earthClimb","earthOrbit")&&voyage3d.ready)
-            voyage3d.launch(eye,yaw,r.seconds)
-        else voyage3d.world.enabled=false
+        voyage3d.world.enabled=false
         station?.place(Vector3(-4.4f-75f*warp,1.1f,-128f+114f*progress+48f*warp))
-        station?.enabled=warp<.9f
-        rescuePlanet?.enabled=warp<.71f
+        station?.enabled=leg!=Leg.CALL&&warp<.9f
+        rescuePlanet?.enabled=leg!=Leg.CALL&&warp<.71f
         val origin=iceEye?:eye
         val n=V(sin(iceHeading),0f,cos(iceHeading))
         val descent=when(leg){Leg.DESCENT->WakeSequence.ramp(r.seconds,0f,6f);else->if(leg>=Leg.LANDED)1f else 0f}
@@ -1402,7 +1449,7 @@ class StarCabinScene(
         glassPanels:List<Component>,glassWidth:Float,
     ) {
         voyage3d.panel.components.set(expeditionPanel)
-        voyage3d.panel.scaleTo(.53f/glassWidth)
+        voyage3d.panel.scaleTo(.22f/glassWidth)
         content.addEntity(voyage3d.surround);content.addEntity(voyage3d.world);content.addEntity(voyage3d.panel)
         content.addEntity(stageRoot)
         content.addEntity(roomLightRoot)
@@ -1438,22 +1485,23 @@ class StarCabinScene(
             enabled = false
         }.also { content.addEntity(it) }
 
-        loadVfxGlowTextures()
-        buildLightingRig()
-        buildSpatialWindows(leftWindowPanel, rightWindowPanel)
-        glassPanels.forEachIndexed { i,component->
-            val e=frameRoot("CabinGlass"+i)
-            e.components.set(component)
-            e.scaleTo(floatArrayOf(.30f,.30f,.30f,.227f,.312f)[i]/glassWidth)
-            e.enabled=false;deskRoot.addChild(e);glass.add(e)
-        }
-        buildHoloNavigationAndWarpVfx()
-        buildRoomAdaptiveSafeDeckRing()
-        vfxKit.init()
-
         scope.launch {
-            delay(50)
-            kotlinx.coroutines.yield()
+            delay(80)
+            loadVfxGlowTextures()
+            buildLightingRig()
+            delay(16)
+            buildSpatialWindows(leftWindowPanel, rightWindowPanel)
+            glassPanels.forEachIndexed { i,component->
+                val e=frameRoot("CabinGlass"+i)
+                e.components.set(component)
+                e.scaleTo(floatArrayOf(.30f,.30f,.30f,.227f,.312f)[i]/glassWidth)
+                e.enabled=false;deskRoot.addChild(e);glass.add(e)
+            }
+            delay(16)
+            buildHoloNavigationAndWarpVfx()
+            buildRoomAdaptiveSafeDeckRing()
+            vfxKit.init()
+            delay(16)
             loadIblAsync()
             streamCoreModelsAsync()
             syncVisibilityToState()
@@ -1487,16 +1535,21 @@ class StarCabinScene(
         }
     }
 
-    private fun loadVfxGlowTextures() {
+    private suspend fun loadVfxGlowTextures() {
         fun loadTex(path: String): TextureResource? = runCatching {
             TextureResource.load(path, LoadType.FROM_ASSETS)
         }.onFailure { Log.w(TAG, "VFX tex skip $path: ${it.message}") }.getOrNull()
 
         softLight = loadTex("textures/filament_psf.png")
+        delay(16)
         contactMask = loadTex("textures/penumbra.png")
+        delay(16)
         texStarGlow = loadTex("textures/vfx_star_glow.png")
+        delay(16)
         texHoloRing = loadTex("textures/vfx_holo_ring.png")
+        delay(16)
         texBeamCore = loadTex("textures/vfx_beam_core.png")
+        delay(16)
     }
 
     private fun makeAdditiveMat(tex: TextureResource?, color: Color4): UnlitMaterial =
@@ -1896,9 +1949,31 @@ class StarCabinScene(
     }
 
     private suspend fun streamCoreModelsAsync() {
+        // Debug automation sends one visible action at a time to this APK only.
+        if(com.starcabin.spatial.BuildConfig.DEBUG&&previewOnEmulator)scope.launch(Dispatchers.IO){
+            val command=java.io.File(context.filesDir,"qa-v87")
+            var last=""
+            while(kotlinx.coroutines.currentCoroutineContext().isActive){
+                delay(250)
+                val (stamp,view)=expeditionUi.value
+                val summary=view.title+" "+view.controls.joinToString("/")
+                if(summary!=last){Log.i(TAG,"V87_ACTIONS "+summary);last=summary}
+                if(!command.exists())continue
+                val key=command.readText().trim()
+                command.delete()
+                withContext(Dispatchers.Main){
+                    when{
+                        key in view.controls -> expeditionAction(stamp,key)
+                        key=="首航交互" && !story.talking && !voyage3d.active&&lastLeg!=null -> rescueTap()
+                        else -> Log.w(TAG,"V87_UNAVAILABLE "+key)
+                    }
+                }
+            }
+        }
         if(concealed)loadOpening()
         if(concealed){
             voyage3d.load(::loadGlb)
+            voyage3d.lever?.let{makeInteractable(it,.15f)}
             if(voyage3d.failed&&!voyage3d.ready)quickPort=false
         }
         streamWatch()
@@ -2503,6 +2578,7 @@ class StarCabinScene(
         } else 0f
 
         stageOrigin = Vector3(pos.x, (pos.y - 1.50f).coerceIn(-0.45f, 0.45f), pos.z)
+        voyage3d.resetAnchor()
         stageYawDeg = yawDeg
         stageRoot.place(stageOrigin)
         stageRoot.rotEuler(0f, stageYawDeg, 0f)
@@ -2529,6 +2605,7 @@ class StarCabinScene(
     }
 
     fun onEntityTapped(entityName: String) {
+        if(entityName=="Interact_Climb"){startClimb();return}
         if(waking){
             if(entityName=="Interact_Awake")wake.tap()
             return
@@ -2711,6 +2788,7 @@ class StarCabinScene(
     }
 
     fun tick(dt: Float,elapsed:Float) {
+        if(CabinSoundEngine.suspended)return
         hands=pendingHands
         val sampleAge=android.os.SystemClock.elapsedRealtime()-handTimestamp
         handsLive=sampleAge>=0L && sampleAge<(if(captureHands)285L else 90L)
@@ -2729,10 +2807,11 @@ class StarCabinScene(
         if(rescueDone&&rescuePod.enabled){silverPose(simTime,1f,0f);rescuePod.place(rescuePodTarget())}
         val openingOnly=advanceOpening(elapsed)
         if(rescueReady&&!rescueDone){
-            rescueSky.enabled=wake.time>2.5f
-            if(wake.finished)flyRescue(sampleAge,elapsed)
+            rescueSky.enabled=orbitCall&&first.leg!=Leg.CALL
+            if(wake.finished&&orbitCall)flyRescue(sampleAge,elapsed)
             else {
-                shipVesselRoot.enabled=wake.time>2.4f
+                shipVesselRoot.enabled=!voyage3d.home.loaded&&wake.time>2.4f
+                if(voyage3d.home.loaded)spaceGroup.enabled=false
                 if(!wake.waiting)roomInput(StarCabinStore.state.value)
             }
             return
@@ -3257,6 +3336,7 @@ class StarCabinScene(
         if (phaseOwnsInput) StarCabinStore.transmitting(false)
         if (StarCabinStore.state.value.hauling) { StarCabinStore.finishHaul(); logRecovery() }
         deskAnchor?.stop(); deskAnchor = null
+        voyage3d.release()
         rescueNight?.close();rescueNight=null
         roomGate.close()
         roomMeshScanner?.stop(); roomMeshScanner = null
@@ -3264,5 +3344,6 @@ class StarCabinScene(
         roomAdaptiveKit?.stop(); roomAdaptiveKit = null
     }
 }
+
 
 

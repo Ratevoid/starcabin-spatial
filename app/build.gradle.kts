@@ -12,8 +12,8 @@ android {
         applicationId = "com.starcabin.spatial"
         minSdk = 35
         targetSdk = 35
-        versionCode = 62
-        versionName = "1.0.62"
+        versionCode = 87
+        versionName = "1.0.87"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters.add("arm64-v8a") }
@@ -21,9 +21,10 @@ android {
 
     // V27 replaces all three static backdrops with stars and runtime terrain.
     androidResources {
-        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:space_sky_dome_8k.glb:space_icy_moon.glb:europa_shelf.glb"
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:space_sky_dome_8k.glb:space_icy_moon.glb:europa_shelf.glb:flight_window.glb:voyage_stars.glb"
     }
     buildTypes {
+        debug { applicationIdSuffix = ".v87" }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -71,3 +72,5 @@ configurations.all {
         exclude("androidx.compose.foundation", "foundation")
     }
 }
+
+

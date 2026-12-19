@@ -73,7 +73,8 @@ private val honey=Color(0xffffd098)
     val packet by feed.collectAsState()
     val (stamp,v)=packet
     val form=RoundedCornerShape(32.dp)
-    Column(Modifier.fillMaxSize().background(Color(0xF5111C29),form).border(2.dp,Color(0xAAEBC184),form)
+    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter){
+    Column(Modifier.fillMaxWidth().wrapContentHeight().background(Color(0xBF091526),form).border(2.dp,Color(0xAAEBC184),form)
         .padding(horizontal=24.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
         val mix by com.starcabin.spatial.audio.CabinSoundEngine.mix.collectAsState()
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
@@ -83,13 +84,13 @@ private val honey=Color(0xffffd098)
                     if(it.muted)it.copy(muted=false,music=true) else it.copy(music=!it.music)
                 }}.padding(horizontal=20.dp,vertical=4.dp))
         }
-        Text(v.line,color=Color.White,fontSize=34.sp,maxLines=2)
+        Text(v.line,color=Color.White,fontSize=if(v.line.length>56)28.sp else 34.sp,maxLines=if(v.controls.isEmpty())6 else 2)
         if(v.prompt.isNotBlank()&&v.controls.size<=5)Text(v.prompt,color=Color(0xffa3d5de),fontSize=25.sp,maxLines=1)
         v.controls.chunked(if(v.controls.size>8)5 else 4).forEach { keys->
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
                 for(key in keys){
                     val accent=key=="推进"||key=="黑洞虫洞"||key=="首航救援"
-                    Box(Modifier.weight(1f).height(78.dp).background(if(accent)honey else Color(0xFF254057),RoundedCornerShape(18.dp))
+                    Box(Modifier.weight(1f).height(if(v.controls.size>10)61.dp else 78.dp).background(if(accent)honey else Color(0xFF254057),RoundedCornerShape(18.dp))
                         .clickable{act(stamp,key)},contentAlignment=Alignment.Center){
                         Text(key,color=if(accent)Color(0xff161d27) else Color.White,fontSize=29.sp,maxLines=1)
                     }
@@ -98,4 +99,4 @@ private val honey=Color(0xffffd098)
         }
     }
 }
-
+}

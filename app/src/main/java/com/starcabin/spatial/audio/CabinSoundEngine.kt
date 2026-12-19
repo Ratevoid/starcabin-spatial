@@ -30,7 +30,8 @@ object CabinSoundEngine {
     private lateinit var ctx: Context
     private val levels = MutableStateFlow(Mix())
     val mix = levels.asStateFlow()
-    private var paused = false
+    @Volatile private var paused = false
+    val suspended get()=paused
     private var pool: SoundPool? = null
     private val samples = mutableMapOf<CabinSfx,Int>()
     private val last = mutableMapOf<CabinSfx,Long>()

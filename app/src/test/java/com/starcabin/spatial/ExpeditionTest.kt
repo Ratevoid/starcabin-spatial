@@ -66,9 +66,18 @@ class ExpeditionTest {
         use("星图");assertFalse(s.signal)
         use("余烬星");use("进入冰窟");use("拂去积雪");use("取下紫晶")
         assertEquals("wormholeAlert",heard.last());use("黑洞虫洞")
-        repeat(3){use("熔断锁扣 ${it+1}/3")};use("机械臂归位");fly()
+        repeat(2){use("熔断锁扣 ${it+1}/2")};use("机械臂归位");repeat(20){s.fly(.1f)};listen();fly()
         assertTrue(s.escaped);assertEquals("silverSaved",heard.last())
-        use("捧起银绒");s.fly(8.5f);use("继续冒险");use("投喂");use("星图");use("异星酒吧");use("诺亚-烷")
+        use("捧起银绒");s.fly(8.5f);use("继续冒险");use("投喂")
+        val route=s.route
+        assertTrue(4 in route&&5 in route)
+        use("重看星迹");assertEquals(0f,s.trailTime,0f)
+        s.fly(.5f);assertTrue(s.trailTime>0)
+        use("收起驾驶台");assertTrue(s.folded)
+        assertEquals(listOf("重新展开星舱"),s.view().controls)
+        use("重新展开星舱");assertFalse(s.folded)
+        use("继续远航");assertEquals(Port.MAP,s.port);assertEquals(route,s.route)
+        use("异星酒吧");use("诺亚-烷")
         assertEquals(listOf("after1","after2","after3"),heard.takeLast(3))
         assertEquals(voiceBook.keys,heard.toSet()+setOf("wakeVoice","wakeTip"))
         assertEquals(56,voiceBook.size)
@@ -93,23 +102,26 @@ class ExpeditionTest {
         s.rescue();s.open();listen();use("生活舱");use("星图")
         assertEquals(1,heard.count{it=="wormholeAlert"})
     }
-    @Test fun missedRingRecoveryAndNoIdleWin(){
+    @Test fun originalCanyonAndNoIdleWin(){
         s.open();use("星环竞速")
         repeat(200){s.fly(.1f)};assertEquals(0,s.progress)
-        use("推进");repeat(55){s.fly(.1f)}
-        assertEquals(1,s.misses);assertEquals(1,s.progress);assertFalse(s.thrust)
-        fly(30);val coins=s.coins;repeat(200){s.fly(.1f)};assertEquals(coins,s.coins)
+        assertEquals(-12f,s.z,0f)
+        assertEquals(92f,s.gates[2].x,0f)
+        use("推进");repeat(4){s.fly(.1f)}
+        assertEquals(1,s.progress);assertTrue(s.boost>2f)
+        repeat(70){s.fly(.1f)};assertEquals(4,s.rank)
+        val coins=s.coins;repeat(200){s.fly(.1f)};assertEquals(coins,s.coins)
+    }
+    @Test fun tunnelMissAndRecovery(){
+        s.enter(Port.DARK);listen();use("推进")
+        repeat(50){s.fly(.1f)}
+        assertEquals(1,s.progress);assertEquals(1,s.misses);assertFalse(s.thrust)
+        assertEquals(22f,s.z,.001f)
+        fly(30);assertTrue(s.escaped)
     }
     @Test fun cleanPodiumAndNoRepeatReward(){
         s.enter(Port.RACE);listen();use("推进")
-        var last=-1
-        repeat(1800){
-            if(s.flying && s.progress!=last){
-                val goal=s.gates[s.progress].x;last=s.progress
-                repeat((abs(goal-s.x)/4).roundToInt()){use(if(goal>s.x)"向右" else "向左")}
-            }
-            s.fly(1f/90)
-        }
+        repeat(1800){s.fly(1f/90)}
         assertEquals(0,s.misses);assertEquals(1,s.rank);assertTrue(s.trophy);assertEquals(330,s.coins)
     }
 }
