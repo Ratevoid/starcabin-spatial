@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Debug-only permission enabling pico-cli scene-inspector live ECS verification -->
+    <uses-permission android:name="android.permission.INTERNET" />
+</manifest>
