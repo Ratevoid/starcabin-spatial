@@ -1904,7 +1904,7 @@ class StarCabinScene(
         streamWatch()
         // The star chart and the navigation core work as soon as the orrery is on the desk.
         orreryEntity = loadGlb("models/prop_solar_orrery.glb", "Interact_Orrery", shipVesselRoot)?.apply {
-            place(Vector3(0f,0f,-.225f)); makeInteractable(this, .137f)
+            place(Vector3(-.32f,0f,-.36f)); makeInteractable(this, .137f)
         }
         // Keep the foot bolted to the desk. The projected orbits turn at different speeds.
         fun movingParts(node:Entity) {
@@ -1915,7 +1915,7 @@ class StarCabinScene(
             node.getChildren().forEach(::movingParts)
         }
         orreryEntity?.let(::movingParts)
-        if(concealed)streamRescue()
+        if(concealed){orreryEntity?.enabled=false;streamRescue()}
         val instruments=TideScene(::stagePoint,shipVesselRoot,cockpitGroup,texStarGlow,contactMask,softLight,::makeInteractable) { big->
             if (big) { haptic(85,155,52);CabinSoundEngine.play(CabinSfx.STAR_CATCH) }
             else haptic(36,122,25)
@@ -3264,4 +3264,5 @@ class StarCabinScene(
         roomAdaptiveKit?.stop(); roomAdaptiveKit = null
     }
 }
+
 
