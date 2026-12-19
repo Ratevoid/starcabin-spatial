@@ -653,17 +653,17 @@ class StarCabinScene(
     private val actions=java.util.concurrent.ConcurrentLinkedQueue<Pair<Int,String>>()
     internal fun expeditionAction(stamp:Int,key:String){actions.add(stamp to key)}
     private var quickPort=false
-    private var startJourney=false
+    @Volatile private var startJourney=false
     private var resumePod=false
     private var resumeMuseum=false
     private fun showJourney(eye:Vector3,yaw:Float){
-        startJourney=false
         resumePod=rescuePod.enabled;rescuePod.enabled=false
         recenterFollowEntity?.enabled=false
         stageRoot.enabled=false
+        stageRoot.place(HIDDEN_POS)
         deskRoot.enabled=false
         resumeMuseum=homeMuseumRoot.enabled;homeMuseumRoot.enabled=false
-        voyage3d.open(eye,yaw);story.open()
+        voyage3d.open(eye,yaw);startJourney=false;story.open()
     }
     private var horizonTime=0f
     private fun journeyTick(dt:Float):Boolean{
@@ -750,7 +750,7 @@ class StarCabinScene(
         }
         fallbackDeskSlab?.enabled=false
         if(story.leave){
-            voyage3d.close();stageRoot.enabled=true;deskRoot.enabled=true;homeMuseumRoot.enabled=resumeMuseum;rescuePod.enabled=resumePod
+            voyage3d.close();stageRoot.place(stageOrigin);stageRoot.enabled=true;deskRoot.enabled=true;homeMuseumRoot.enabled=resumeMuseum;rescuePod.enabled=resumePod
             actions.clear();return false
         }
         story.fly(dt);voyage3d.frame(dt)
@@ -822,7 +822,8 @@ class StarCabinScene(
         rescueIce.enabled=false
         destroyEntity(rescueIce,terrain);destroyEntity(rescueIce,lander);destroyEntity(rescueIce,silverWatch);silverWatch=null
         // Leave the orbit visible until the free flight sky can take over.
-        // The next stream can take many frames, especially on the emulator.
+        // Loading the MR desk during the expedition can expose child meshes before parenting.
+        while(startJourney||voyage3d.active)delay(100)
     }
     private fun silverPose(t:Float,sleep:Float,held:Float){
         silverHead?.rotEuler(-12f+sleep*45f,7f*sin(t*1.4f),7f*sin(t*1.28f)+held*14f-sleep*18f)
@@ -2580,7 +2581,7 @@ class StarCabinScene(
         stageOrigin = Vector3(pos.x, (pos.y - 1.50f).coerceIn(-0.45f, 0.45f), pos.z)
         voyage3d.resetAnchor()
         stageYawDeg = yawDeg
-        stageRoot.place(stageOrigin)
+        stageRoot.place(if(voyage3d.active)HIDDEN_POS else stageOrigin)
         stageRoot.rotEuler(0f, stageYawDeg, 0f)
         recenterFollowEntity?.enabled = false
         offAxisSec = 0f

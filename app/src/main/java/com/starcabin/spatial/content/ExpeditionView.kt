@@ -44,7 +44,7 @@ internal class ExpeditionView(val game:Expedition,private val ctx:android.conten
     private var now=mutableSetOf<String>()
     var ready=false
     var failed=false
-    var active=false
+    @Volatile var active=false
     private val path=ctx.assets.open("v87/race.bin").use {
         java.nio.ByteBuffer.wrap(it.readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
     }
@@ -103,15 +103,15 @@ internal class ExpeditionView(val game:Expedition,private val ctx:android.conten
         }
         bindRoute(trail)
         check(parts.keys.count{it.startsWith("Waypoint")}==9)
-        ready=parts.containsKey("Bar_Interior_Kit")&&parts.containsKey("Boost_Ring")
-        android.util.Log.i("StarCabinScene","EXPEDITION_KIT ready=$ready models="+parts.size)
+        // Publish readiness only after the saloon, companion and planets are loaded.
         for((key,asset) in mapOf("saloon" to "saloon_native","hole" to "space_blackhole_dyson","pet" to "silver","lava" to "space_lava_moon")){
             val e=load("models/$asset.glb","Voyage_$key",world,key=="pet")?:continue
             e.enabled=false;parts[key]=e
         }
         val missing=(roots+setOf("hole","pet","lava"))-parts.keys
         if(missing.isNotEmpty()){android.util.Log.e("StarCabin","Expedition missing $missing");failed=true}
-        ready=parts.containsKey("Bar_Interior_Kit")&&parts.containsKey("Boost_Ring")
+        ready=!failed&&parts.containsKey("Bar_Interior_Kit")&&parts.containsKey("Boost_Ring")
+        android.util.Log.i("StarCabinScene","EXPEDITION_KIT ready=$ready models="+parts.size)
     }
     private val roots=("CliffField Stator0 Stator1 Stator2 Stator3 Stator4 Stator5 Stator6 Stator7 Alien_AeroCrest Alien_Basalt Alien_BoneVane Alien_Methane Bar_Interior_Kit Boost_Ring Cabin_Aquarium Drink_Cocktail Drink_Latte Fish_Dart Fish_Medusa Loot_AmethystGeode Loot_BrassAstrolabe Loot_FiligreeOrb Loot_RaceTrophy Loot_RelicCapsule Loot_SingularityCore Prop_FishFoodTin Racer_Crimson Racer_Manta Robotic_Arm Scrap_ContainerHalfL Scrap_ContainerHalfR Scrap_Satellite Warehouse_Alcove Warehouse_Door Gate1 Gate2 Gate3 Gate4 Gate5 Gate6 Gate7 BlueWing Lock1 Lock2 Lock3 Shoal1 Shoal2 Shoal3 Shoal4 EarthGlobe CloudLayer OceanWorld").split(" ").toSet()
     fun open(eye:Vector3,angle:Float){
