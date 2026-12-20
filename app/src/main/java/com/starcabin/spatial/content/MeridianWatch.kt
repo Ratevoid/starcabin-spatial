@@ -130,8 +130,8 @@ internal class MeridianWatch {
                 if(!allowFloating){hide();return}
                 floating=true
                 orientation=head
-                scale=1.75f
-                position=eye+head.rotate(V(-.105f,-.016f,-.44f))
+                scale=1.2f
+                position=eye+head.rotate(V(-.112f,-.032f,-.49f))
             }else{
             scale=pose.scale.coerceIn(.82f,1.17f)
             val rot=pose.rotation

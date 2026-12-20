@@ -631,6 +631,7 @@ class StarCabinScene(
             "starcabin.field.test."+android.os.Process.myPid() else "starcabin.field.v87",android.content.Context.MODE_PRIVATE)
     private var lastHeight=.08f
     private var wasLaunching=false
+    private val silverLift=com.starcabin.spatial.model.SilverLift()
     private val story=Expedition().apply{
         emit={CabinSoundEngine.narrate(it)}
         trip.finds.addAll(cabinet.getStringSet("finds",emptySet()).orEmpty().sorted())
@@ -765,6 +766,11 @@ class StarCabinScene(
             else->"bgm_cabin_cruise"
         })
         story.tickSpeech(dt,CabinSoundEngine.speaking(story.current))
+        if(port==Expedition.Port.REST && story.crew && !story.preview && !story.talking && handsLive){
+            val midpoint=palms(android.os.SystemClock.elapsedRealtime()-handTimestamp)
+                ?.let(voyage3d::silverOffset)?.let { V(it.x,it.y,it.z) }
+            if(silverLift.sample(handTimestamp,midpoint))story.act("捧起银绒")
+        }else silverLift.reset()
         if(startJourney&&voyage3d.ready&&!story.talking)showJourney(eye,yaw)
         while(true){
             val (stamp,key)=actions.poll()?:break
@@ -1063,7 +1069,7 @@ class StarCabinScene(
                 else->"首航 · 两个声音"
             }
             expeditionUi.value=story.epoch to Expedition.View(label,if(story.talking)story.line() else if(leg==Leg.CALL)"靠近中继站，或先去星港转转" else instruction,options)
-            voyage3d.placePanel(eye,yaw,above=icy)
+            voyage3d.placePanel(eye,yaw,above=icy||leg==Leg.HOME||leg==Leg.DOCK||leg==Leg.ONLINE&&r.seconds<1.36f)
         }
         recenterFollowEntity?.apply {
             enabled=!story.talking&&leg!=Leg.CALL&&primary==null&&!atDoor&&leg!=Leg.BEACON&&!(atDoor&&meridian.action.busy)
@@ -2102,6 +2108,7 @@ class StarCabinScene(
                 // Start rescue before unrelated destinations can occupy all GLB slots.
                 while(!rescueReady&&!rescueDone&&!rescueStream.isCompleted&&!quickPort)delay(32)
             }
+            voyage3d.bindTarget=::makeInteractable
             voyage3d.onDeckReady={
                 voyage3d.lever?.let{makeInteractable(it,.15f)}
                 voyage3d.dial?.let{makeInteractable(it,.135f)}
@@ -2739,6 +2746,11 @@ class StarCabinScene(
     }
 
     fun onEntityTapped(entityName: String) {
+        if(entityName=="Interact_WarmSilver"){
+            if(voyage3d.active && story.port==Expedition.Port.REST && !story.preview && !story.talking)
+                expeditionAction(story.epoch,"捧起银绒")
+            return
+        }
         if(!voyage3d.active&&entityName=="Interact_FieldDial"&&wake.finished&&!rescueDone){
             if(!ascent.orbit)startClimb() else if(first.leg==Leg.CALL||first.panelAction!=null)rescueTap()
             return

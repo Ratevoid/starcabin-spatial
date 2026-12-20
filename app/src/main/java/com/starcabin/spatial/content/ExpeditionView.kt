@@ -152,6 +152,13 @@ internal class ExpeditionView(val game:Expedition,private val ctx:android.conten
         earth=runCatching{EarthV87(ctx,surround)}.onFailure{android.util.Log.e("StarCabinScene","EARTH_SURFACE",it)}.getOrNull()
         loadDeck(load,prefetched)
     }
+    var bindTarget:(Entity,Float)->Unit={_,_->}
+    private val restTarget=group("Interact_WarmSilver")
+    fun silverOffset(point:Vector3):Vector3 {
+        val local=world.convertPositionFrom(point,null)
+        val feet=world.convertPositionFrom(Vector3(0f,0f,0f),restTarget)
+        return Vector3(local.x-feet.x,local.y-feet.y+.092f,local.z-feet.z)
+    }
     var onDeckReady:()->Unit={}
     var awaitFirstFlight:suspend ()->Unit={}
     var deckReady=false;private set
@@ -208,7 +215,7 @@ internal class ExpeditionView(val game:Expedition,private val ctx:android.conten
             val e=load("models/$path.glb",if(i==3)"Interact_Climb" else "DeskItem$i",controls,true)?:run{failed=true;return}
             home.addControl(e,i)
             if(i==4)glintTexture?.let{texture->
-                glints=CabinGlints(texture).also{it.attach(e,instrument)}
+                glints=CabinGlints(texture).also{it.attach(e,instrument);it.attachSaloon(barLights)}
                 lights.attachWick(e)
             }
             if(i==3)lever=e
@@ -235,6 +242,8 @@ internal class ExpeditionView(val game:Expedition,private val ctx:android.conten
         scanner=LandingScan(instrument)
         home.draw(-1f)
         controls.enabled=true
+        world.addChild(restTarget)
+        bindTarget(restTarget,.143f)
         onDeckReady()
         deckReady=true
         android.util.Log.i("StarCabinScene","V87_DECK_READY")
@@ -461,6 +470,8 @@ internal class ExpeditionView(val game:Expedition,private val ctx:android.conten
         if(p!=Port.OCEAN)earth?.hideWater()
         val race=p==Port.RACE&&game.flying
         val pilot=preview&&(!game.trip.active||game.trip.aboard)&&p!=Port.BAR&&p!=Port.SHOP&&p!=Port.HOME&&p!=Port.REST
+        restTarget.enabled=p==Port.REST && !game.preview && game.crew
+        if(restTarget.enabled)restTarget.place(Vector3(0f,.042f+.012f*sin((age+dt)*2),-.68f))
         val pose=when{
             p==Port.REST->2
             game.trip.active&&!game.trip.aboard&&!game.trip.plate->1
@@ -501,6 +512,7 @@ internal class ExpeditionView(val game:Expedition,private val ctx:android.conten
                 val zs=floatArrayOf(-.07f,-.18f,-2.04f,-2.04f)
                 val angles=floatArrayOf(90f,-97.2f,-64.171f,65.317f)
                 val scales=floatArrayOf(1.13f,1.28f,1f,1f)
+                glints?.drift(barLights,t)
                 show("saloon",-game.barX,-1.55f,-game.barZ)
                 for(i in people.indices){
                     val bob=if(index==i&&game.talking).018f*sin(12*t) else .006f*sin(t*2+i)
