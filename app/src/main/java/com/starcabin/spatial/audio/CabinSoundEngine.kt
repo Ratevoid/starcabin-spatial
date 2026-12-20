@@ -5,6 +5,9 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.SoundPool
 import android.os.SystemClock
+import android.os.Handler
+import android.os.HandlerThread
+import kotlinx.coroutines.android.asCoroutineDispatcher
 import android.util.Log
 import com.starcabin.spatial.model.StarCabinStore
 import kotlinx.coroutines.*
@@ -26,7 +29,11 @@ enum class CabinSfx(val asset: String, val volume: Float, val cooldown: Long = 4
 }
 
 object CabinSoundEngine {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // MediaPlayer.setDataSource can block in MediaStore for several seconds.
+    // Keep construction, callbacks and release on one process-lifetime Looper.
+    private val audioThread=HandlerThread("StarCabin.Audio").apply{start()}
+    private val audioDispatcher=Handler(audioThread.looper).asCoroutineDispatcher("StarCabin.Audio")
+    private val scope=CoroutineScope(SupervisorJob()+audioDispatcher.immediate)
     private lateinit var ctx: Context
     private val levels = MutableStateFlow(Mix())
     val mix = levels.asStateFlow()
@@ -45,6 +52,12 @@ object CabinSoundEngine {
     fun init(context: Context) {
         if (::ctx.isInitialized) return
         ctx = context.applicationContext
+        scope.launch { prepareAudio() }
+    }
+
+    private fun prepareAudio(){
+        check(android.os.Looper.myLooper()===audioThread.looper)
+        Log.i(TAG,"AUDIO_READY thread="+Thread.currentThread().name)
         levels.value = with(prefs) { Mix(getBoolean("music",true),getBoolean("ambience",true),
             getBoolean("effects",true),getBoolean("muted",false)) }
         val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
@@ -195,13 +208,19 @@ object CabinSoundEngine {
     }
     fun pauseBgm() {
         paused=true
-        stopEffects()
-        music.pause()
-        room.pause()
+        scope.launch {
+            stopEffects()
+            music.pause()
+            room.pause()
+        }
     }
     fun resumeBgm() {
         paused=false
-        music.resume()
-        room.resume()
+        scope.launch {
+            if(!paused){
+                music.resume()
+                room.resume()
+            }
+        }
     }
 }

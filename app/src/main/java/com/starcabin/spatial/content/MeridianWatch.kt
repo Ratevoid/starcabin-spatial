@@ -17,6 +17,9 @@ internal class MeridianWatch {
     private var lid:Entity?=null
     private var latch:Entity?=null
     var menuPress=false
+    var floating=false
+        private set
+    fun bindLatch(bind:(Entity)->Unit){latch?.let(bind)}
     val action=WristCatch()
     private var aimed:Float?=null
     private var previousRoom:GateRoom?=null
@@ -75,11 +78,11 @@ internal class MeridianWatch {
         val pad=poses.getJSONArray("pad").let{V(it.v(0),it.v(1),it.v(2))}
     }
     fun hide(){
-        root.enabled=false;closeToCatch=false;aiming=false;aimed=null;action.lost()
+        floating=false;root.enabled=false;closeToCatch=false;aiming=false;aimed=null;action.lost()
     }
     fun tick(dt:Float,stamp:Long,eye:V,head:Quat,points:List<List<Vector3?>>,fresh:Boolean,
              room:GateRoom?,gate:GateGesture,gloves:Array<FlightWear?>,stageYaw:Float,
-             stagePoint:(Vector3)->Vector3,onClick:()->Unit){
+             stagePoint:(Vector3)->Vector3,allowFloating:Boolean=false,onClick:()->Unit){
         action.advance(if(playing)min(dt,.045f) else dt)
         if(pendingHeading!=null && room!==previousRoom)findSpace(eye,room,gate)
         if(!action.unfolded&&!gate.active&&(gate.fixed!=null||gate.waitingForScan))gate.closeDoor()
@@ -89,6 +92,7 @@ internal class MeridianWatch {
         val scale:Float
         val finger:V?
         val sampleId:Long
+        floating=false
         val demo=preview
         val forward=head.rotate(V(0f,0f,-1f))
         val yaw=atan2(-forward.x,-forward.z)
@@ -122,11 +126,18 @@ internal class MeridianWatch {
         }else{
             val coords=points.getOrNull(0)?.map{it?.v()}
             val pose=if(fresh&&coords!=null)PilotAnatomy.solve(true,coords) else null
-            if(pose==null){hide();return}
+            if(pose==null){
+                if(!allowFloating){hide();return}
+                floating=true
+                orientation=head
+                scale=1.75f
+                position=eye+head.rotate(V(-.105f,-.016f,-.44f))
+            }else{
             scale=pose.scale.coerceIn(.82f,1.17f)
             val rot=pose.rotation
             orientation=Quat(rot.x,rot.y,rot.z,rot.w).product(Quat(0f,1f,0f,0f))
             position=pose.wrist+orientation.rotate(V(0f,-.066f,.053f))*scale
+            }
             val tip=points.getOrNull(1)?.getOrNull(10)?.v()
             finger=tip?.let { orientation.inv().rotate(it-position)*(1f/scale) }
             sampleId=stamp

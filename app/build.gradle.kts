@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+val nativeEmulator = providers.gradleProperty("starCabinEmulator").orNull == "true"
 android {
     namespace = "com.starcabin.spatial"
     compileSdk = 35
@@ -21,10 +22,15 @@ android {
 
     // V27 replaces all three static backdrops with stars and runtime terrain.
     androidResources {
-        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:space_sky_dome_8k.glb:space_icy_moon.glb:europa_shelf.glb:flight_window.glb:voyage_stars.glb"
+        // Keep the opening scene directly seekable by the native asset loader.
+        noCompress += listOf("study.glb", "unfold.glb", "rooms.glb", "wake_kit.glb")
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:space_sky_dome_8k.glb:space_icy_moon.glb:europa_shelf.glb:flight_window.glb:voyage_stars.glb:home.glb"
     }
     buildTypes {
-        debug { applicationIdSuffix = ".v87" }
+        debug {
+            applicationIdSuffix = if (nativeEmulator) ".nativepreview" else ".v87"
+            isDebuggable = !nativeEmulator
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

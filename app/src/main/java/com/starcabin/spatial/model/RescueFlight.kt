@@ -7,6 +7,16 @@ internal class RescueFlight {
     var leg=Leg.CALL; private set
     var seconds=0f; private set
     private fun enter(next:Leg){leg=next;seconds=0f}
+    // Only actions the current phase can actually consume belong on the flight panel.
+    val panelAction:String? get()=if(seconds<.35f)null else when(leg){
+        Leg.SIGNAL -> "跟随坐标跃迁"
+        Leg.ORBIT -> "辅助降落"
+        Leg.LANDED -> "下船探索"
+        Leg.CARRY -> if(seconds>1.4f)"带银绒回家" else null
+        Leg.DOCK -> "轻轻放下"
+        Leg.ONLINE -> if(seconds>3f)"继续航行" else null
+        else -> null
+    }
     fun act() {
         if(seconds<.35f)return
         when(leg){
@@ -22,8 +32,11 @@ internal class RescueFlight {
             else -> Unit
         }
     }
-    fun tick(dt:Float,open:Boolean) {
-        seconds+=dt.coerceIn(0f,.125f)
+    fun tick(dt:Float,open:Boolean,speaking:Boolean=false) {
+        if(!dt.isFinite()||dt<=0f)return
+        seconds+=dt.coerceAtMost(1f)
+        // Movement continues during a line, but a timed cut must not interrupt it.
+        if(speaking)return
         when(leg){
             Leg.APPROACH -> if(seconds>=6f)enter(Leg.SIGNAL)
             Leg.JUMP -> if(seconds>=5f)enter(Leg.ORBIT)

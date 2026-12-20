@@ -10,6 +10,8 @@ private const val TAG = "StarCabinLaunch"
 
 class LaunchActivity : SpatialLaunchActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // SpatialStubActivity attaches the scene in super.onCreate.
+        (application as SpatialApplication).ensureSpatialSession()
         super.onCreate(savedInstanceState)
         // Only request runtime permissions if not already granted (e.g. fresh install on real PICO Space Pro).
         window.decorView.postDelayed({ requestSpatialPermissionsIfNeeded() }, 1200L)

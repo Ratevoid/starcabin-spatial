@@ -12,8 +12,24 @@ internal class EarthAscent {
         val t=((height-a)/(b-a)).coerceIn(0f,1f)
         return t*t*(3-2*t)
     }
-    fun step(dt:Float):String? {
-        if(orbit)return null
+    private val waiting=ArrayDeque<String>()
+    fun step(dt:Float,speechBusy:Boolean=false):String? {
+        if(!dt.isFinite()||dt<=0f)return null
+        advance(dt)?.let { waiting.addLast(it) }
+        return if(speechBusy)null else waiting.removeFirstOrNull()
+    }
+    private fun advance(dt:Float):String? {
+        if(!dt.isFinite()||dt<=0f||orbit)return null
+        var remaining=minOf(dt,1f)
+        var cue:String?=null
+        while(remaining>0f && !orbit){
+            val slice=minOf(remaining,1f/60f)
+            remaining-=slice
+            stepFlight(slice)?.let{cue=it}
+        }
+        return cue
+    }
+    private fun stepFlight(dt:Float):String?{
         val thrust=maxOf(power.coerceIn(0f,1f),if(entered).58f else 0f)
         if(thrust<=.02f)return null
         val rate=(.32f+1.24f*ramp(0f,3f)+4.3f*ramp(3f,15f)+6f*ramp(15f,58f))*(.84f+.25f*thrust)

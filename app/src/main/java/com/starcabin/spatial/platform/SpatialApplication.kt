@@ -12,6 +12,19 @@ import com.starcabin.spatial.mainApp
 class SpatialApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        android.util.Log.i("StarCabinBoot","PROCESS_BOUND")
+        // Finish Android process binding, then register stages before the first
+        // activity transaction looks up its SpatialContainer.
+        check(android.os.Handler(mainLooper).postAtFrontOfQueue { ensureSpatialSession() })
+    }
+
+    // Only the launch activity hosts a spatial session. Do not synchronously
+    // load the compositor while Android is binding the application process.
+    private var registered=false
+    @androidx.annotation.MainThread
+    fun ensureSpatialSession() {
+        if(registered)return
+        android.util.Log.i("StarCabinBoot","SESSION_BEGIN")
         val log = getSharedPreferences("salvage", MODE_PRIVATE)
         fun relics(key: String) = DeskRelic.entries.filter { it.name in log.getStringSet(key,emptySet()).orEmpty() }.toSet()
         StarCabinStore.restoreRecovery(log.getInt("trips",0),log.getBoolean("pending",false),
@@ -28,5 +41,7 @@ class SpatialApplication : Application() {
             }
         }
         launch(::mainApp)
+        registered=true
+        android.util.Log.i("StarCabinBoot","SESSION_READY")
     }
 }

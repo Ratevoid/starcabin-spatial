@@ -20,6 +20,17 @@ class ExpeditionTest {
         assertEquals(Port.MAP,s.port)
         assertFalse(s.escaped||s.rested||s.crew||s.preview)
     }
+    @Test fun barTradingPlaysBothLinesBeforeShop(){
+        use("异星酒吧");use("奇物交易")
+        assertEquals(listOf("barWelcome","basalt1","basalt2"),heard)
+        assertEquals(Port.SHOP,s.port)
+    }
+    @Test fun barScrapAndReturn(){
+        use("异星酒吧");use("碎星打捞")
+        assertEquals(Port.SCRAP,s.port)
+        use("星图");use("异星酒吧");use("返回驾驶舱")
+        assertTrue(s.leave)
+    }
     private fun listen(){
         repeat(800){
             if(!s.talking)return
@@ -64,7 +75,7 @@ class ExpeditionTest {
         use("诺亚-烷");assertEquals("methane3",heard.last());use("风棘");use("去竞速");fly()
         assertEquals(8,s.progress);assertTrue(s.rank in 1..4)
         use("星图");assertFalse(s.signal)
-        use("余烬星");use("进入冰窟");use("拂去积雪");use("取下紫晶")
+        use("余烬星");use("着陆");repeat(120){s.fly(.05f)};use("出舱");repeat(2){use("向后")};repeat(4){use("左转")};use("接住逆雪");use("抛出逆雪");repeat(4){use("向前")};use("取下紫晶");use("星图")
         assertEquals("wormholeAlert",heard.last());use("黑洞虫洞")
         repeat(2){use("熔断锁扣 ${it+1}/2")};use("机械臂归位");repeat(20){s.fly(.1f)};listen();fly()
         assertTrue(s.escaped);assertEquals("silverSaved",heard.last())
@@ -96,8 +107,8 @@ class ExpeditionTest {
     }
     @Test fun twoDiscoveriesRequireCrewAndOnlyOneAlert(){
         s.open()
-        use("双星海");use("放下探灯");use("跟随光群");use("穿过钟拱")
-        use("戴森遗迹");use("靠近裂缝");use("校准机械臂");use("撑开裂缝")
+        use("双星海");use("着陆");repeat(120){s.fly(.05f)};use("出舱");use("打水漂");repeat(37){use("向前")};use("拾取海珀");use("星图")
+        use("戴森遗迹");use("穿过库门");repeat(260){s.fly(.05f)};use("登上甲板");use("穿过气闸");use("抓住扶手");use("松手推离");use("画引蝶光轨");repeat(40){s.fly(.1f)};use("向前");use("向前");repeat(20){s.fly(.1f)};use("比对底片");use("闪视切换");s.act("底片点,42,-28");use("离开底片台");use("星图")
         assertFalse(s.signal);s.act("黑洞虫洞");assertEquals(Port.MAP,s.port)
         s.rescue();s.open();listen();use("生活舱");use("星图")
         assertEquals(1,heard.count{it=="wormholeAlert"})

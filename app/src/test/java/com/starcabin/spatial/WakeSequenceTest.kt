@@ -36,7 +36,7 @@ class WakeSequenceTest {
         w.tap()
         w.advance(.065f,null,null,false)
         assertTrue(w.waiting && w.depth>0f)
-        repeat(65){w.advance(.062f,null,null,false)}
+        repeat(600){w.advance(.062f,null,null,false)}
         assertEquals(0f,w.open,0f)
         assertFalse(w.waiting)
         repeat(200){w.advance(.062f,null,null,true)}

@@ -16,13 +16,46 @@ internal class V87Home {
     private var rooms=emptyList<List<List<FloatArray>>>()
     private var cursor=-1
     private var selected=-1
+    private var requested=1
+    private var complete=false
+    private lateinit var parents:JSONObject
     var room=1
+        private set
+    fun switchRoom(){
+        requested=(requested+1)%4
+        if(complete)room=requested
+    }
+    fun attach(model:Entity,final:Boolean){
+        val incoming=mutableListOf<Pair<Entity,Int>>()
+        fun scan(e:Entity){
+            val id=e.getName().removePrefix("V87_").toIntOrNull()
+            if(id!=null&&id in nodes.indices)incoming.add(e to id)
+            e.getChildren().forEach(::scan)
+        }
+        scan(model)
+        for((e,id) in incoming){
+            val p=checkNotNull(nodes[parents.getInt(id.toString())]){"Missing parent for $id"}
+            e.enabled=false
+            e.getParent()?.removeChild(e)
+            p.addChild(e)
+            nodes[id]=e
+        }
+        cursor=-1
+        if(final){
+            complete=nodes.all{it!=null}
+            if(complete)room=requested
+        }
+        android.util.Log.i("StarCabinScene","HOME_ATTACH count="+incoming.size+" total="+nodes.count{it!=null})
+    }
     val loaded get()=nodes.isNotEmpty()
     private val controls=mutableListOf<Pair<Entity,Int>>()
     fun addControl(e:Entity,index:Int){controls+=e to index;cursor=-1}
     suspend fun bind(context:Context,model:Entity){
         val json=withContext(Dispatchers.IO){
             JSONObject(context.assets.open("v87/home.json").bufferedReader().use{it.readText()})
+        }
+        parents=withContext(Dispatchers.IO){
+            JSONObject(context.assets.open("v87/parents.json").bufferedReader().use{it.readText()})
         }
         val labels=json.getJSONArray("names")
         names=Array(labels.length()){labels.getString(it)}
@@ -48,6 +81,40 @@ internal class V87Home {
         nodes=table
         draw(-1f)
     }
+    // saloon.js berthShip uses a separate hull, independent of active room.
+    fun berthShip(parent:Entity){
+        val id=names.indexOf("PressureHull")
+        require(id>=0)
+        val hull=requireNotNull(nodes[id]).clone(Entity.CloneOptions(true,true))
+            ?: error("Cannot clone PressureHull")
+        val pose=mutableMapOf<Int,FloatArray>()
+        for(frame in rooms[1])for(op in frame){
+            val key=op[0].toInt()
+            if(op.size>1)pose[key]=op else pose.remove(key)
+        }
+        fun restore(e:Entity){
+            val i=e.getName().removePrefix("V87_").toIntOrNull()
+            if(i!=null){
+                val op=pose[i]
+                e.enabled=op!=null&&names[i]!="Ion wake"
+                if(op!=null){
+                    e.place(Vector3(op[1],op[2],op[3]))
+                    e.tf()?.setQuaternion(Quat(op[4],op[5],op[6],op[7]))
+                    e.scaleVec(op[8],op[9],op[10])
+                }
+            }
+            e.getChildren().forEach(::restore)
+        }
+        restore(hull)
+        hull.enabled=true
+        hull.place(Vector3(0f,0f,-2.27f))
+        parent.addChild(hull)
+        parent.place(Vector3(.12f,1.36f,-8.56f))
+        parent.rotEuler(0f,-.56f*57.29578f,0f)
+        parent.scaleTo(.361f)
+        android.util.Log.i("StarCabinScene","V87_BERTH children="+hull.getChildren().count{it.enabled})
+    }
+
     fun draw(time:Float,folded:Boolean=false){
         if(!loaded)return
         val track=room+if(folded)4 else 0
@@ -64,7 +131,10 @@ internal class V87Home {
             e.enabled=op.size>1
             if(op.size>1){
                 e.place(Vector3(op[1],op[2],op[3]))
-                e.tf()?.setQuaternion(Quat(op[4],op[5],op[6],op[7]))
+                // RoomAxes carries the desktop room yaw, while Writer and the
+                // instruments are siblings in desk space. Align only the room shell.
+                if(names[id]=="RoomAxes")e.rotEuler(0f,0f,0f)
+                else e.tf()?.setQuaternion(Quat(op[4],op[5],op[6],op[7]))
                 e.scaleVec(op[8],op[9],op[10])
             }
         }

@@ -10,7 +10,6 @@ internal class WakeSequence {
     val available get()=waiting && age>=2.48f
     private val above=BooleanArray(2)
     private var tap=-1f
-    private var loadWait=0f
     fun tap() { if(available && tap<0f) tap=0f }
     private fun touch(i:Int,p:V?):Float {
         if(p==null || !p.y.isFinite() || p.y !in .004f.. .16f ||
@@ -23,7 +22,8 @@ internal class WakeSequence {
         return if(above[i])((.038f-p.y)/TRAVEL).coerceIn(0f,1f) else 0f
     }
     fun advance(seconds:Float,left:V?,right:V?,skyReady:Boolean) {
-        val dt=seconds.coerceIn(0f,.1f)
+        // Timeline samples are absolute poses. Do not lose time between slow frames.
+        val dt=if(seconds.isFinite()) seconds.coerceIn(0f,1f) else 0f
         age+=dt
         if(waiting) {
             if(!available)return
@@ -31,8 +31,7 @@ internal class WakeSequence {
             depth=maxOf(touch(0,left),touch(1,right),ramp(tap,0f,.19f))
             if(depth>=.85f) { depth=1f; time=0f }
         } else {
-            if(time>=2.44f && !skyReady && loadWait<8f)loadWait+=dt
-            else time=(time+dt).coerceAtMost(11.2f)
+            time=(time+dt).coerceAtMost(if(skyReady)11.2f else 2.44f)
             depth=1f-ramp(time,.48f,.8f)*.57f
         }
     }
